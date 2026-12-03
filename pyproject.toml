@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "floZ"
+dynamic = ["version"]
+description = "Normalizing-flow-based evidence estimation from posterior samples"
+readme = "README.md"
+requires-python = ">=3.9"
+# TODO: license
+dependencies = [
+    "numpy",
+    "scipy",
+    "torch",
+    "nflows",
+    "scikit-learn",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+examples = ["pandas", "corner", "jupyter"]
+
+[project.urls]
+Paper = "https://arxiv.org/abs/2404.12294"
+
+[tool.setuptools.dynamic]
+version = {attr = "floZ.__version__"}

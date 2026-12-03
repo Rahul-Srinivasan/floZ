@@ -8,8 +8,7 @@ from itertools import combinations
 import matplotlib.pyplot as plt
 import torch.nn.functional as F
 import math
-plt.rcParams.update({'font.size': 20})
-plt.rc('font',**{'family':'serif'})
+_PLOT_STYLE = {'font.size': 20, 'font.family': 'serif'}
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +123,8 @@ class Trainer:
         # check input data: device
         if (device == 'gpu' or device == 'cuda') and torch.cuda.is_available():
             self.device = torch.device('cuda')
+        elif device =='mps' and torch.backends.mps.is_available():
+            self.device = torch.device('mps')
         else:
             self.device = torch.device('cpu')
 
@@ -389,8 +390,8 @@ class Trainer:
             loss_1 = -flow_prob.mean()
             loss_2 = log_stdz
 
-            train_loss_1 += loss_1.item()
-            train_loss_2 += loss_2.item()
+            train_loss_1 += loss_1.detach()
+            train_loss_2 += loss_2.detach()
             
             # Compute loss3 if l3_calc is true. Note: this is the symmetrised variant of the paper's
             # L3 (|ln rho| = |ln zeta_i - ln zeta_j| instead of rho = zeta_i/zeta_j); both vanish
@@ -401,8 +402,8 @@ class Trainer:
                 RbyRmax = (lnR-lnR.max()).exp()
                 loss_3a = RbyRmax.mean().log() + lnR.max()
                 loss_3b = RbyRmax.std().log() + lnR.max()
-                train_loss_3a += loss_3a.item()
-                train_loss_3b += loss_3b.item()
+                train_loss_3a += loss_3a.detach()
+                train_loss_3b += loss_3b.detach()
             else:
                 loss_3a = 0.#np.nan
                 loss_3b = 0.#np.nan
@@ -413,11 +414,12 @@ class Trainer:
             loss_arr = [loss_1, loss_2, loss_3a, loss_3b]
             loss += self.beta*loss_arr[(self.lossseq)%len(loss_arr)] + (1-self.beta)*loss_arr[(self.lossseq+1)%len(loss_arr)]
            
-            train_loss += loss.item()
+            train_loss += loss.detach()
             loss.backward()
             self.optimizer.step()
             
-        return train_loss / n_batches, train_loss_1 / n_batches, train_loss_2 / n_batches, train_loss_3a / n_batches, train_loss_3b / n_batches
+        # losses are summed on the device and read back once per epoch (a .item() per batch forces a GPU sync)
+        return tuple(float(l) / n_batches for l in (train_loss, train_loss_1, train_loss_2, train_loss_3a, train_loss_3b))
         
     def _validate(self):
 
@@ -455,8 +457,8 @@ class Trainer:
                 loss_1 = -flow_prob.mean()
                 loss_2 = log_stdz
 
-                val_loss_1 += loss_1.item()
-                val_loss_2 += loss_2.item()
+                val_loss_1 += loss_1.detach()
+                val_loss_2 += loss_2.detach()
                 
                 # Compute loss3 if l3_calc is True
                 if l3_calc:
@@ -466,8 +468,8 @@ class Trainer:
                     loss_3b = RbyRmax.std().log() + lnR.max()
                     loss_3a = (RbyRmax.mean().log() + lnR.max())
                     
-                    val_loss_3a += loss_3a.item()
-                    val_loss_3b += loss_3b.item()
+                    val_loss_3a += loss_3a.detach()
+                    val_loss_3b += loss_3b.detach()
                 else:
                     loss_3a = 0.#np.nan
                     loss_3b = 0.#np.nan
@@ -478,9 +480,10 @@ class Trainer:
                 loss_arr = [loss_1, loss_2, loss_3a, loss_3b]
                 loss = self.beta*loss_arr[(self.lossseq)%len(loss_arr)] + (1-self.beta)*loss_arr[(self.lossseq+1)%len(loss_arr)]
                       
-                val_loss += loss.item()
+                val_loss += loss.detach()
                 
-        return val_loss / len(self.valid_loader_data), val_loss_1 / len(self.valid_loader_data), val_loss_2 / len(self.valid_loader_data), val_loss_3a / len(self.valid_loader_data), val_loss_3b / len(self.valid_loader_data)
+        n_batches = len(self.valid_loader_data)
+        return tuple(float(l) / n_batches for l in (val_loss, val_loss_1, val_loss_2, val_loss_3a, val_loss_3b))
         
     def train(self,
               max_num_epoch      = 5000,
@@ -657,6 +660,7 @@ class Trainer:
 
     
     # Plotting function for loss evolution
+    @plt.rc_context(_PLOT_STYLE)
     def _plot_LossEvolution(self, saveflag = True):
         
         fig = plt.figure(figsize=(8,7))
@@ -703,6 +707,7 @@ class Trainer:
 
     
     # Plotting function for histogram of Z, without post-processing B ellipsoid step.
+    @plt.rc_context(_PLOT_STYLE)
     def _plot_histlnZ(self):
         logz = self._get_logz_from_samples()
         fig = plt.figure(figsize=(10,8))

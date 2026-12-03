@@ -298,3 +298,4 @@ class Flow(_Flow):
 
         # call __init__ of nflows.Flow
         super(Flow, self).__init__(transform=transform, distribution=base_dist)
+        self.float()
