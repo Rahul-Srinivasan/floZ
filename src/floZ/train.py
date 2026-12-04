@@ -160,8 +160,10 @@ class Trainer:
                                    base_dist=base_dist,
                                    transform_dict=transform_dict,
                                    device=torch.device('cpu'))
-        
-        self.logger.info('Available GPUs: {}'.format(torch.cuda.device_count()))
+        if self.device.type == 'mps':
+            self.logger.info('Available GPUs: {}'.format(torch.mps.device_count()))
+        else:
+            self.logger.info('Available GPUs: {}'.format(torch.cuda.device_count()))
         if(self.device == torch.device('cpu')):
             self.logger.info("NOT using GPUs!")
 
@@ -583,10 +585,19 @@ class Trainer:
             if epoch == 1 or epoch % log_interval == 0:  
                 if(epoch==1):
                     # Check GPU memory usage
-                    allocated = torch.cuda.memory_allocated()
-                    # cached = torch.cuda.memory_cached()
-                    reserved = torch.cuda.memory_reserved()
-                    self.logger.info(f"GPU memory: Allocated {allocated / 1024**3:.2f} GB, Reserved {reserved / 1024**3:.2f} GB")
+                    if self.device.type == 'mps':
+                        allocated = torch.mps.current_allocated_memory()
+                        reserved  = torch.mps.driver_allocated_memory()
+                    else:
+                        allocated = torch.cuda.memory_allocated()
+                        # cached = torch.cuda.memory_cached()
+                        reserved = torch.cuda.memory_reserved()
+                    allocated_GB = allocated // 1024**3
+                    allocated_MB = allocated // 1024**2 - allocated_GB * 1024
+
+                    reserved_GB = reserved // 1024**3
+                    reserved_MB = reserved//1024**2 - reserved_GB * 1024
+                    self.logger.info(f"GPU memory: Allocated {allocated_GB:.0f} GB {allocated_MB:.0f} MB, Reserved {reserved_GB:.0f} GB {reserved_MB:.0f} MB ")
 
                 self.logger.info('> Epoch {} - train loss {:.5f} - valid loss {:.5f} - std(log zeta) valid {:.5f} - best {:.5f} (epoch {})'.format(
                     epoch, train_loss, validation_loss, self.evidence_error, self.best['valid_logz_std'], self.best['epoch']))
